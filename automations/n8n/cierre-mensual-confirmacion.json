@@ -1,0 +1,217 @@
+{
+  "name": "cierre-mensual-confirmacion",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "cierre-extracto-confirmacion",
+        "authentication": "headerAuth",
+        "options": {}
+      },
+      "id": "webhook-chatwoot-label",
+      "name": "Chatwoot Label Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 300],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "chatwoot-webhook-secret",
+          "name": "Chatwoot Webhook Secret"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.event === 'conversation_label_created' && $json.label === 'extracto-recibido' }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "if-extracto-label",
+      "name": "IF Label is extracto-recibido",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [420, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rawPhone = $json.conversation?.meta?.sender?.phone_number || '';\nconst phone = String(rawPhone).replace(/^\\+?57/, '');\nconst ahora = new Date();\nconst mes = new Date(ahora.getFullYear(), ahora.getMonth(), 1).toISOString().split('T')[0];\nconst meses = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];\nconst mesAntIdx = ahora.getMonth() === 0 ? 11 : ahora.getMonth() - 1;\nreturn [{ json: { phone, mes, mes_nombre: meses[mesAntIdx], dry_run: ($env.CIERRE_DRY_RUN ?? 'true') !== 'false' } }];"
+      },
+      "id": "normalize-phone",
+      "name": "Normalize Phone and Month",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [640, 220]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/b2b_clients",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "phone", "value": "=eq.{{ $json.phone }}" },
+            { "name": "status", "value": "eq.activo" },
+            { "name": "select", "value": "id,name" }
+          ]
+        },
+        "options": { "timeout": 10000 }
+      },
+      "id": "lookup-client",
+      "name": "Supabase - Lookup Client",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [860, 220],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "supabase-service-key",
+          "name": "Supabase Service Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/cierre_mensual?client_id=eq.{{ $json.id }}&mes=eq.{{ $('Normalize Phone and Month').item.json.mes }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"status\": \"recibido\", \"extracto_recibido_at\": new Date().toISOString() } }}",
+        "options": { "timeout": 10000 }
+      },
+      "id": "mark-recibido",
+      "name": "Supabase - Mark Recibido",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1080, 220],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "supabase-service-key",
+          "name": "Supabase Service Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/cierre_mensual",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "mes", "value": "=eq.{{ $('Normalize Phone and Month').item.json.mes }}" },
+            { "name": "status", "value": "in.(pendiente,solicitado)" },
+            { "name": "select", "value": "id" }
+          ]
+        },
+        "options": { "timeout": 10000 }
+      },
+      "id": "count-remaining",
+      "name": "Supabase - Check Pending Count",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1300, 220],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "supabase-service-key",
+          "name": "Supabase Service Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ Array.isArray($json) && $json.length === 0 && !$('Normalize Phone and Month').item.json.dry_run }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "if-all-received",
+      "name": "IF All 6 Received and Live",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1520, 220]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/private_config?key=eq.tatiana_wa_phone&select=value",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "options": { "timeout": 10000 }
+      },
+      "id": "fetch-tatiana",
+      "name": "Supabase - Get Tatiana WA",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1740, 140],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "supabase-service-key",
+          "name": "Supabase Service Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CHATWOOT_URL }}/api/v1/accounts/{{ $env.CHATWOOT_ACCOUNT_ID }}/conversations",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"inbox_id\": Number($env.CHATWOOT_WHATSAPP_INBOX_ID), \"additional_attributes\": { \"origen\": \"cierre_mensual_completo\", \"target_phone\": $json[0]?.value }, \"message\": { \"content\": \"Listo! Los 6 extractos de \" + $('Normalize Phone and Month').item.json.mes_nombre + \" ya llegaron. Puedes iniciar el cierre en Siigo cuando quieras.\" } } }}",
+        "options": { "timeout": 15000 }
+      },
+      "id": "notify-tatiana-complete",
+      "name": "Chatwoot - Notify Tatiana All Ready",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1960, 140],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "chatwoot-api-token",
+          "name": "Chatwoot API Token"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Chatwoot Label Webhook": {
+      "main": [[{ "node": "IF Label is extracto-recibido", "type": "main", "index": 0 }]]
+    },
+    "IF Label is extracto-recibido": {
+      "main": [[{ "node": "Normalize Phone and Month", "type": "main", "index": 0 }], []]
+    },
+    "Normalize Phone and Month": {
+      "main": [[{ "node": "Supabase - Lookup Client", "type": "main", "index": 0 }]]
+    },
+    "Supabase - Lookup Client": {
+      "main": [[{ "node": "Supabase - Mark Recibido", "type": "main", "index": 0 }]]
+    },
+    "Supabase - Mark Recibido": {
+      "main": [[{ "node": "Supabase - Check Pending Count", "type": "main", "index": 0 }]]
+    },
+    "Supabase - Check Pending Count": {
+      "main": [[{ "node": "IF All 6 Received and Live", "type": "main", "index": 0 }]]
+    },
+    "IF All 6 Received and Live": {
+      "main": [[{ "node": "Supabase - Get Tatiana WA", "type": "main", "index": 0 }], []]
+    },
+    "Supabase - Get Tatiana WA": {
+      "main": [[{ "node": "Chatwoot - Notify Tatiana All Ready", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "active": false,
+  "meta": { "templateId": "cierre-mensual-confirmacion" },
+  "tags": ["contexia", "cierre-mensual", "chatwoot-webhook"]
+}

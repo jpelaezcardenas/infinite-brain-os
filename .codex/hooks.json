@@ -1,0 +1,35 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash 'C:\\Users\\contexia\\Projects\\infinite-brain-os\\.codex\\hooks\\post-write-lint.sh'"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash 'C:\\Users\\contexia\\Projects\\infinite-brain-os\\.codex\\hooks\\session-start.sh'"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash 'C:\\Users\\contexia\\Projects\\infinite-brain-os\\.codex\\hooks\\stop-check.sh'"
+          }
+        ]
+      }
+    ]
+  }
+}

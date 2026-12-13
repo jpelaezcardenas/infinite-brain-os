@@ -30,6 +30,7 @@ KNOWLEDGE_HAS_OUTBOUND_LIST=()
 REPO_MD_WALK_PRUNES=(
   "$REPO_ROOT/.git"
   "$REPO_ROOT/.obsidian"
+  "$REPO_ROOT/.agents"
   "$REPO_ROOT/.codex"
   "$REPO_ROOT/.claude"
   "$REPO_ROOT/_system"
@@ -71,6 +72,7 @@ PLUMBING_PATTERNS=(
   "START-HERE.md"
   "OBSIDIAN-DASHBOARD.md"
   ".obsidian/"
+  ".agents/"
   "_system/"
   "swarms/"
   "docs/"
@@ -745,6 +747,7 @@ plumbing_patterns = [
     "START-HERE.md",
     "OBSIDIAN-DASHBOARD.md",
     ".obsidian/",
+    ".agents/",
     "_system/",
     "swarms/",
     "docs/",
@@ -756,6 +759,7 @@ plumbing_patterns = [
 repo_walk_prunes = {
     ".git",
     ".obsidian",
+    ".agents",
     ".codex",
     ".claude",
     "_system",
@@ -1364,6 +1368,7 @@ if command -v rg >/dev/null 2>&1; then
       -g '!docs/**' \
       -g '!.codex/**' \
       -g '!.claude/**' \
+      -g '!.agents/**' \
       -g '!**/archive/**' \
       -g '!**/support/**' \
       -g '!**/waves/surfaces/dist/**'; then
@@ -1376,6 +1381,7 @@ else
       --exclude-dir=".obsidian" \
       --exclude-dir=".codex" \
       --exclude-dir=".claude" \
+      --exclude-dir=".agents" \
       --exclude-dir="_system" \
       --exclude-dir="sessions" \
       --exclude-dir="swarms" \

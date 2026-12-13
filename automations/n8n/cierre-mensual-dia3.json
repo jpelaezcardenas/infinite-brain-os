@@ -1,0 +1,145 @@
+{
+  "name": "cierre-mensual-dia3",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 13 3 * *"
+            }
+          ]
+        }
+      },
+      "id": "cron-dia3",
+      "name": "Cron Dia 3 (08:00 COL)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const meses = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];\nconst ahora = new Date();\nconst primerDia = new Date(ahora.getFullYear(), ahora.getMonth(), 1);\nconst mes = primerDia.toISOString().split('T')[0];\nconst mesAntIdx = ahora.getMonth() === 0 ? 11 : ahora.getMonth() - 1;\nconst anio = ahora.getMonth() === 0 ? ahora.getFullYear() - 1 : ahora.getFullYear();\nreturn [{ json: { mes, mes_anterior: `${meses[mesAntIdx]} ${anio}`, dry_run: ($env.CIERRE_DRY_RUN ?? 'true') !== 'false' } }];"
+      },
+      "id": "set-dates-dia3",
+      "name": "Compute Current Month",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [400, 300]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/cierre_mensual",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "mes", "value": "=eq.{{ $json.mes }}" },
+            { "name": "status", "value": "in.(solicitado,pendiente)" },
+            { "name": "recordatorio_enviado_at", "value": "is.null" },
+            { "name": "extracto_recibido_at", "value": "is.null" },
+            { "name": "select", "value": "id,client_id,mes,b2b_clients(name,phone,contact_name)" }
+          ]
+        },
+        "options": { "timeout": 15000 }
+      },
+      "id": "fetch-non-responders",
+      "name": "Supabase - Fetch Non Responders",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [620, 300],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "supabase-service-key",
+          "name": "Supabase Service Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ Boolean($json.id) && !$('Compute Current Month').item.json.dry_run }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "if-pending-live",
+      "name": "IF Non-Responder and Live",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [840, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CHATWOOT_URL }}/api/v1/accounts/{{ $env.CHATWOOT_ACCOUNT_ID }}/conversations",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"inbox_id\": Number($env.CHATWOOT_WHATSAPP_INBOX_ID), \"additional_attributes\": { \"origen\": \"cierre_mensual_dia3\", \"mes\": $json.mes }, \"message\": { \"content\": \"\", \"content_attributes\": { \"type\": \"template\", \"template\": { \"name\": \"contexia_recordatorio_extracto\", \"language\": { \"code\": \"es\" }, \"components\": [{ \"type\": \"body\", \"parameters\": [{ \"type\": \"text\", \"text\": ($json.b2b_clients?.contact_name || $json.b2b_clients?.name || '') }, { \"type\": \"text\", \"text\": $('Compute Current Month').item.json.mes_anterior }] }] } } } } }}",
+        "options": { "timeout": 15000 }
+      },
+      "id": "send-hsm-dia3",
+      "name": "Chatwoot - Send Dia 3 Reminder HSM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1060, 220],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "chatwoot-api-token",
+          "name": "Chatwoot API Token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/cierre_mensual?id=eq.{{ $('Supabase - Fetch Non Responders').item.json.id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"recordatorio_enviado_at\": new Date().toISOString() } }}",
+        "options": { "timeout": 10000 }
+      },
+      "id": "stamp-dia3",
+      "name": "Supabase - Stamp Recordatorio",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1280, 220],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "supabase-service-key",
+          "name": "Supabase Service Key"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Cron Dia 3 (08:00 COL)": {
+      "main": [[{ "node": "Compute Current Month", "type": "main", "index": 0 }]]
+    },
+    "Compute Current Month": {
+      "main": [[{ "node": "Supabase - Fetch Non Responders", "type": "main", "index": 0 }]]
+    },
+    "Supabase - Fetch Non Responders": {
+      "main": [[{ "node": "IF Non-Responder and Live", "type": "main", "index": 0 }]]
+    },
+    "IF Non-Responder and Live": {
+      "main": [[{ "node": "Chatwoot - Send Dia 3 Reminder HSM", "type": "main", "index": 0 }], []]
+    },
+    "Chatwoot - Send Dia 3 Reminder HSM": {
+      "main": [[{ "node": "Supabase - Stamp Recordatorio", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "active": false,
+  "meta": { "templateId": "cierre-mensual-dia3" },
+  "tags": ["contexia", "cierre-mensual", "b2b", "recordatorio"]
+}

@@ -44,6 +44,13 @@ class per namespace as you register more; treat each extension as a contract cha
 - Skip `ai-architecture` for routine planning and review execution; the operator namespace
   is enough.
 
+### Contexia service operations, lead escalation, and monthly close
+
+- Primary: `contexia-service-operations` (load `INDEX.md`, `canon/agent-load-order.md`,
+  `canon/core-doctrine.md`, `canon/escalation-criteria.md`, and the matching playbook under
+  `playbooks/`).
+- Secondary: `tools/chatwoot.md` and `tools/supabase.md` for runtime contracts and table schemas.
+
 ### Building a new namespace
 
 - Primary: the matching profile scaffold under `knowledge/_examples/` (one of

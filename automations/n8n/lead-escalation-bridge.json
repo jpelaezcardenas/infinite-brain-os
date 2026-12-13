@@ -1,0 +1,197 @@
+{
+  "name": "lead-escalation-bridge",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 2
+            }
+          ]
+        }
+      },
+      "id": "poll-trigger",
+      "name": "Schedule Trigger (2m)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/crm_leads",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "stage", "value": "eq.LISTOS_CONTADORA" },
+            { "name": "escalation_sent_at", "value": "is.null" },
+            { "name": "select", "value": "id,full_name,whatsapp_phone,lead_type,last_message,score,canonical_lifecycle" }
+          ]
+        },
+        "options": { "timeout": 15000 }
+      },
+      "id": "fetch-ready-leads",
+      "name": "Supabase - Fetch Ready Leads",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [420, 300],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "supabase-service-key",
+          "name": "Supabase Service Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ Array.isArray($json) ? $json.length : ($json.id ? 1 : 0) }}",
+              "operation": "larger",
+              "value2": 0
+            }
+          ]
+        }
+      },
+      "id": "if-has-leads",
+      "name": "IF Pending Leads Exist",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [640, 300]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/private_config",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "key", "value": "eq.tatiana_wa_phone" },
+            { "name": "select", "value": "value" }
+          ]
+        },
+        "options": { "timeout": 10000 }
+      },
+      "id": "fetch-tatiana-phone",
+      "name": "Supabase - Fetch Tatiana WA",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [860, 220],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "supabase-service-key",
+          "name": "Supabase Service Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const leads = $items('Supabase - Fetch Ready Leads').map(i => i.json).filter(x => x && x.id);\nconst cfg = $items('Supabase - Fetch Tatiana WA').map(i => i.json);\nconst tatianaPhone = (cfg[0] && cfg[0].value) ? String(cfg[0].value).trim() : '';\nconst dryRun = ($env.ESCALATION_DRY_RUN ?? 'true') !== 'false';\n\nreturn leads.map(lead => {\n  const name = lead.full_name || 'Prospecto sin nombre';\n  const phone = lead.whatsapp_phone || 'Sin telefono registrado';\n  const summary = lead.last_message ? String(lead.last_message).slice(0, 220) : 'Calificado por Taty con los 3 senales';\n  const message = [\n    'Nuevo lead listo para consulta inicial (Renta Natural)',\n    '',\n    `Prospecto: ${name}`,\n    `WhatsApp: ${phone}`,\n    'Senales confirmadas:',\n    '1. Persona natural que necesita declarar renta',\n    '2. Tiene nocion de sus ingresos del ano',\n    '3. Quiere avanzar con el servicio',\n    `Contexto reciente: ${summary}`,\n    '',\n    'Accion sugerida: contactar por WhatsApp para agendar consulta inicial.'\n  ].join('\\n');\n  return {\n    json: {\n      lead_id: lead.id,\n      tatiana_phone: tatianaPhone,\n      message,\n      dry_run: dryRun\n    }\n  };\n});"
+      },
+      "id": "format-message",
+      "name": "Format Tatiana Escalation Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1080, 220]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.dry_run }}",
+              "value2": false
+            }
+          ]
+        }
+      },
+      "id": "if-live-mode",
+      "name": "IF Live Mode Approved",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1300, 220]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CHATWOOT_URL }}/api/v1/accounts/{{ $env.CHATWOOT_ACCOUNT_ID }}/conversations",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"inbox_id\": Number($env.CHATWOOT_WHATSAPP_INBOX_ID), \"additional_attributes\": { \"origen\": \"lead_escalation_bridge\", \"lead_id\": $json.lead_id, \"target_phone\": $json.tatiana_phone }, \"message\": { \"content\": $json.message } } }}",
+        "options": { "timeout": 15000 }
+      },
+      "id": "send-chatwoot-alert",
+      "name": "Chatwoot - Notify Tatiana",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1520, 140],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "chatwoot-api-token",
+          "name": "Chatwoot API Token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/crm_leads?id=eq.{{ $('Format Tatiana Escalation Message').item.json.lead_id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"escalation_sent_at\": new Date().toISOString() } }}",
+        "options": { "timeout": 10000 }
+      },
+      "id": "mark-escalation-sent",
+      "name": "Supabase - Stamp escalation_sent_at",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1740, 140],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "supabase-service-key",
+          "name": "Supabase Service Key"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Schedule Trigger (2m)": {
+      "main": [[{ "node": "Supabase - Fetch Ready Leads", "type": "main", "index": 0 }]]
+    },
+    "Supabase - Fetch Ready Leads": {
+      "main": [[{ "node": "IF Pending Leads Exist", "type": "main", "index": 0 }]]
+    },
+    "IF Pending Leads Exist": {
+      "main": [[{ "node": "Supabase - Fetch Tatiana WA", "type": "main", "index": 0 }], []]
+    },
+    "Supabase - Fetch Tatiana WA": {
+      "main": [[{ "node": "Format Tatiana Escalation Message", "type": "main", "index": 0 }]]
+    },
+    "Format Tatiana Escalation Message": {
+      "main": [[{ "node": "IF Live Mode Approved", "type": "main", "index": 0 }]]
+    },
+    "IF Live Mode Approved": {
+      "main": [[{ "node": "Chatwoot - Notify Tatiana", "type": "main", "index": 0 }], []]
+    },
+    "Chatwoot - Notify Tatiana": {
+      "main": [[{ "node": "Supabase - Stamp escalation_sent_at", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "meta": {
+    "templateId": "lead-escalation-bridge"
+  },
+  "tags": ["contexia", "lead-escalation", "renta-natural"]
+}

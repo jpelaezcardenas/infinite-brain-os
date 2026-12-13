@@ -21,5 +21,8 @@ status.
 |---|---|---|
 | `_template/` | template | the PLAN.md shape every project starts from |
 | `_example/` | example | the filled example project for the starter walkthrough |
+| `contexia-service-operations/` | active (operator validation pending) | Contexia Service Operations namespace, SOPs, and 3 escalation criteria |
+| `contexia-lead-escalation/` | active (Wave 4 deploy pending approval) | Autonomous Renta Natural lead escalation bridge (Taty to Tatiana) |
+| `contexia-cierre-documental/` | active (Wave 5 deploy pending approval) | Monthly B2B bank statement follow-up automation (day 1, day 3, label webhook) |
 
 Add a row here when you start a project.

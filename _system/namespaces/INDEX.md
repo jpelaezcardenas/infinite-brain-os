@@ -28,6 +28,7 @@ Profile slugs: `doctrine`, `tool-contract`, `data-system`, `design-system`,
 | Namespace | Group | Profile | Canon posture | Freshness | Lifecycle | Purpose |
 |-----------|-------|---------|---------------|-----------|-----------|---------|
 | `ai-architecture` | `operations` | `doctrine` | `full` | `review-on-edit` | `research` | The shipped reference doctrine: stable AI-system architecture covering planning, execution routing, namespace and profile design, retrieval doctrine, swarm governance, runtime boundaries, and agent-authority limits. |
+| `contexia-service-operations` | `operations` | `operating-library` | `full` | `review-on-edit` | `research` | Operational SOPs, Renta Natural lead escalation criteria, monthly B2B accounting close workflow, and active client roster for Contexia Service Operations. |
 | `personal-operator` | `personal` | `doctrine` | `thin` | `review-on-edit` | `scratch` | The operator's own namespace: goals, priorities, review cadence, operating notes, and methodology not yet promoted into a more specific namespace. Graduated from the reduced base to the serious base, so it carries the full base folder set. |
 | `emberline-studio` | `examples` | `doctrine` | `thin` | `review-on-edit` | `research` | The worked example domain namespace: a fictional candle studio whose canon, concept, and linked entities show the whole pattern in miniature. Reduced base; study it, then replace it with your own first namespace. |
 
@@ -57,6 +58,7 @@ namespace; do not route work into them.
 ### operations
 
 - `ai-architecture`: the AI-system architecture and governance doctrine this brain runs on
+- `contexia-service-operations`: SOPs for lead escalation, monthly accounting close, and active B2B client list
 
 ## Registering a new namespace
 

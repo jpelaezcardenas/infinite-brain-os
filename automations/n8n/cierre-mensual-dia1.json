@@ -1,0 +1,174 @@
+{
+  "name": "cierre-mensual-dia1",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 13 1 * *"
+            }
+          ]
+        }
+      },
+      "id": "cron-dia1",
+      "name": "Cron Dia 1 (08:00 COL)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const meses = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];\nconst ahora = new Date();\nconst primerDia = new Date(ahora.getFullYear(), ahora.getMonth(), 1);\nconst mes = primerDia.toISOString().split('T')[0];\nconst mesAntIdx = ahora.getMonth() === 0 ? 11 : ahora.getMonth() - 1;\nconst anio = ahora.getMonth() === 0 ? ahora.getFullYear() - 1 : ahora.getFullYear();\nreturn [{ json: { mes, mes_anterior: `${meses[mesAntIdx]} ${anio}`, dry_run: ($env.CIERRE_DRY_RUN ?? 'true') !== 'false' } }];"
+      },
+      "id": "set-dates",
+      "name": "Compute Current Month",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [400, 300]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/b2b_clients",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "status", "value": "eq.activo" },
+            { "name": "select", "value": "id,name,phone,contact_name,tenant_id" }
+          ]
+        },
+        "options": { "timeout": 15000 }
+      },
+      "id": "fetch-clients",
+      "name": "Supabase - Active B2B Clients",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [600, 300],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "supabase-service-key",
+          "name": "Supabase Service Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/cierre_mensual",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Prefer", "value": "resolution=merge-duplicates,return=representation" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"tenant_id\": $json.tenant_id, \"client_id\": $json.id, \"mes\": $('Compute Current Month').item.json.mes, \"status\": \"pendiente\" } }}",
+        "options": { "timeout": 15000 }
+      },
+      "id": "upsert-cierre",
+      "name": "Supabase - Upsert Cierre Row",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [820, 300],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "supabase-service-key",
+          "name": "Supabase Service Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ !$json.extracto_solicitado_at && !$('Compute Current Month').item.json.dry_run }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "if-should-send",
+      "name": "IF Not Yet Requested and Live",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1040, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CHATWOOT_URL }}/api/v1/accounts/{{ $env.CHATWOOT_ACCOUNT_ID }}/conversations",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"inbox_id\": Number($env.CHATWOOT_WHATSAPP_INBOX_ID), \"additional_attributes\": { \"origen\": \"cierre_mensual_dia1\", \"mes\": $('Compute Current Month').item.json.mes }, \"message\": { \"content\": \"\", \"content_attributes\": { \"type\": \"template\", \"template\": { \"name\": \"contexia_solicitud_extracto\", \"language\": { \"code\": \"es\" }, \"components\": [{ \"type\": \"body\", \"parameters\": [{ \"type\": \"text\", \"text\": ($('Supabase - Active B2B Clients').item.json.contact_name || $('Supabase - Active B2B Clients').item.json.name) }, { \"type\": \"text\", \"text\": $('Compute Current Month').item.json.mes_anterior }] }] } } } } }}",
+        "options": { "timeout": 15000 }
+      },
+      "id": "send-hsm-dia1",
+      "name": "Chatwoot - Send Dia 1 HSM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1260, 220],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "chatwoot-api-token",
+          "name": "Chatwoot API Token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/cierre_mensual?client_id=eq.{{ $('Supabase - Active B2B Clients').item.json.id }}&mes=eq.{{ $('Compute Current Month').item.json.mes }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"status\": \"solicitado\", \"extracto_solicitado_at\": new Date().toISOString() } }}",
+        "options": { "timeout": 10000 }
+      },
+      "id": "mark-solicitado",
+      "name": "Supabase - Stamp Solicitado",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1480, 220],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "supabase-service-key",
+          "name": "Supabase Service Key"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Cron Dia 1 (08:00 COL)": {
+      "main": [[{ "node": "Compute Current Month", "type": "main", "index": 0 }]]
+    },
+    "Compute Current Month": {
+      "main": [[{ "node": "Supabase - Active B2B Clients", "type": "main", "index": 0 }]]
+    },
+    "Supabase - Active B2B Clients": {
+      "main": [[{ "node": "Supabase - Upsert Cierre Row", "type": "main", "index": 0 }]]
+    },
+    "Supabase - Upsert Cierre Row": {
+      "main": [[{ "node": "IF Not Yet Requested and Live", "type": "main", "index": 0 }]]
+    },
+    "IF Not Yet Requested and Live": {
+      "main": [[{ "node": "Chatwoot - Send Dia 1 HSM", "type": "main", "index": 0 }], []]
+    },
+    "Chatwoot - Send Dia 1 HSM": {
+      "main": [[{ "node": "Supabase - Stamp Solicitado", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "active": false,
+  "meta": { "templateId": "cierre-mensual-dia1" },
+  "tags": ["contexia", "cierre-mensual", "b2b"]
+}
